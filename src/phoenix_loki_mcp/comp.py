@@ -172,6 +172,7 @@ def _build_atomic_effect_lines(
     params: dict[str, Any] | None = None,
     roi: list[float] | None = None,
     base_indent: str = "    ",
+    path: str | None = None,
 ) -> list[str]:
     p_indent = base_indent + "    "
     param_lines: list[str] = []
@@ -202,9 +203,49 @@ def _build_atomic_effect_lines(
         f"{b}   }}",
         f"{b}  }}",
         f"{b} }}",
-        f'{b} path "-1.Fx.{effect_type}" ;',
+        f'{b} path "{path or "-1.Fx." + effect_type}" ;',
         f"{b}}}",
     ]
+
+
+# The matte tools Phoenix gives every effect layer, in the order it saves them:
+# (default, type, version, name, path under the layer, has a cacheID).
+_LAYER_ATOMICS = (
+    ("MaterialReaderLayerReader", "MaterialReader", "3 0", "Matte Source", "-1.-1.MaterialReader", True),
+    ("BlendLayerReader", "Blend", "1 0", "Matte Source combine", "-1.-1.Blend", False),
+    ("DifferenceLayerDiff", "Difference", "1 0", "Diff Matte", "-1.-2.Difference", False),
+    ("BlendLayerDiff", "Blend", "1 0", "Matte Diff combine", "-1.-2.Blend", False),
+    ("KeyerLayerKeyer", "Keyer", "4 0", "Keyer", "-1.-3.Keyer", False),
+    ("BlendLayerKeyer", "Blend", "1 0", "Keyer combine", "-1.-3.Blend", False),
+    ("ShapesLayerShape", "Shapes", "1 0", "Shapes", "-1.-4.Shapes", False),
+    ("BlendLayerShape", "Blend", "1 0", "Shapes combine", "-1.-4.Blend", False),
+    ("PaintAlphaLayerPaintMatte", "PaintAlpha", "1 0", "Matte Paint", "-1.-5.PaintAlpha", False),
+    ("BlendLayerPaintMatte", "Blend", "1 0", "Matte Paint combine", "-1.-5.Blend", False),
+    (None, "MatteTools", "1 0", "Matte Tools", "-1.MatteTools", False),
+    (None, "LayerComposite", "3 0", "Layer Router", "LayerComposite", False),
+)
+
+_CC_LAYER_LINES = [
+    '    child "layer" ;', "    {", "     version 2 ;", '     name "CC Layer" ;', "     iscclayer 1 ;", "     isBaseLayer 1 ;",
+    "     keyerConnect -3 ;", "     childID 1 ;", "     defaultLayer 1 ;", "    }",
+]
+
+
+def _build_layer_lines(layer_id: int, name: str, effect_lines: list[str]) -> list[str]:
+    """An effect layer as Phoenix saves it in a `.comp`: its matte tools, then the list holding its effects."""
+    root = f"-1.FxLayers.Layer-{layer_id}"
+    lines = ['    child "layer" ;', "    {", "     version 2 ;", f'     name "{name}" ;', "     iscclayer 0 ;", "     isBaseLayer 0 ;",
+             "     keyerConnect -3 ;", f"     childID {layer_id} ;", f'     path "{root}" ;']
+    for default, kind, version, label, tail, cached in _LAYER_ATOMICS:
+        lines += ['     child "atomic" ;', "     {"]
+        if default:
+            lines.append(f'      default "{default}" ;')
+        lines += [f'      type "{kind}" {version} ;', f'      name "{label}" ;']
+        if cached:
+            lines.append(f'      cacheID "FxLayers.Layer-{layer_id}.{kind}" ;')
+        lines += [f'      path "{root}.{tail}" ;', "     }"]
+    lines += ['     child "list" ;', "     {", f'      path "{root}.Fx" ;', *effect_lines, "     }", "    }"]
+    return lines
 
 
 def parse_comp_summary(text: str) -> dict[str, Any]:
@@ -308,12 +349,17 @@ def inject_effect_into_comp(
     roi: list[float] | None = None,
     clip_index: int = 0,
     regenerate_auid: bool = True,
+    as_layer: bool = False,
+    layer_name: str | None = None,
 ) -> tuple[str, dict[str, Any]]:
     """Inject or chain a DVO/OFX EffectNode onto a clip in a saved `.comp` file.
 
     Works on BOTH effect-free clips (`graph "<uuid>" 0 ;`) AND clips that already
     have an `EffectNode` chain (appends a new `child "atomic"` inside that clip's
     `path "-1.Fx" ;` list so multiple DVOs/OFX plugins can be stacked cleanly!).
+
+    With `as_layer` the effect goes into a new effect layer of the clip. A layer has its own
+    mattes (Matte Paint among them), so the effect can then be kept off parts of the picture.
     """
     nl = "\r\n" if "\r\n" in comp_text else "\n"
     all_graphs = list(re.finditer(r'graph "([0-9a-fA-F-]+)" ([^;]+);', comp_text))
@@ -328,41 +374,64 @@ def inject_effect_into_comp(
     label = gui_name or effect_type
     fx_uuid = str(uuid.uuid4())
 
-    atomic_lines = _build_atomic_effect_lines(
-        effect_type=effect_type,
-        gui_name=label,
-        effect_version=effect_version,
-        fx_uuid=fx_uuid,
-        params=params,
-        roi=roi,
-        base_indent="    ",
-    )
+    # The clip's effect node, when it has one: from its graphID to the close of the node.
+    node_start = comp_text.find(f'graphID "{graph_id}"') if flags != "0" else -1
+    node_close = re.compile(r"\r?\n  \}\r?\n \}").search(comp_text, node_start) if node_start >= 0 else None
+    node = comp_text[node_start:node_close.start()] if node_close else None
+    list_close = re.compile(r"\r?\n   \}")
+    layer_id: int | None = None
+    layer_label = layer_name or label
 
-    # Check whether an EffectNode already exists for this graph_id (chaining!)
-    existing_node_re = re.compile(
-        r'(graphID "' + re.escape(graph_id) + r'"\s*;\s*child "list"\s*;\s*\{(?P<list_body>.*?))(\n   \}\r?\n  \}\r?\n \})',
-        flags=re.DOTALL,
-    )
-    existing_match = existing_node_re.search(comp_text)
-    if existing_match and flags != "0":
-        insert_pos = existing_match.start(3)
-        updated = comp_text[:insert_pos] + nl + nl.join(atomic_lines) + comp_text[insert_pos:]
+    def effect_lines(indent: str, path: str | None = None) -> list[str]:
+        return _build_atomic_effect_lines(effect_type=effect_type, gui_name=label, effect_version=effect_version, fx_uuid=fx_uuid,
+                                          params=params, roi=roi, base_indent=indent, path=path)
+
+    def layer_lines(new_id: int) -> list[str]:
+        return _build_layer_lines(new_id, layer_label, effect_lines("      ", f"-1.FxLayers.Layer-{new_id}.Fx.{effect_type}"))
+
+    def set_layer_count(text: str, count: int) -> str:
+        # The ninth number of a clip's graph line is the number of layers in its effect graph.
+        numbers = flags.split()
+        if len(numbers) < 10:
+            return text
+        numbers[8] = str(count)
+        return text.replace(f'graph "{graph_id}" {target_match.group(2)};', f'graph "{graph_id}" {" ".join(numbers)} ;', 1)
+
+    if node is not None and as_layer:
+        layers = re.search(r'child "layerList"\s*;\s*\{', node)
+        if layers:
+            counter = re.compile(r"childIDCounter (\d+) ;").search(node, layers.end())
+            close = list_close.search(node, layers.end())
+            if not counter or not close:
+                raise ValueError("The clip's layer list has a form this tool does not know")
+            layer_id = int(counter.group(1))
+            node = (node[:counter.start()] + f"childIDCounter {layer_id + 1} ;" + node[counter.end():close.start()]
+                    + nl + nl.join(layer_lines(layer_id)) + node[close.start():])
+        else:
+            fx_list = re.search(r'child "list"\s*;\s*\{\s*path "-1\.Fx"\s*;', node)
+            close = list_close.search(node, fx_list.end()) if fx_list else None
+            if not close:
+                raise ValueError("The clip's effect node has a form this tool does not know")
+            layer_id = 2
+            block = ['   child "layerList" ;', "   {", "    childIDCounter 3 ;", '    path "-1.FxLayers" ;', *_CC_LAYER_LINES, *layer_lines(layer_id), "   }"]
+            node = node[:close.end()] + nl + nl.join(block) + node[close.end():]
+        updated = comp_text[:node_start] + node + comp_text[node_close.start():]
+        updated = set_layer_count(updated, len(re.findall(r'child "layer"\s*;', node)))
+        mode = "chained"
+    elif node is not None:
+        fx_list = re.search(r'child "list"\s*;\s*\{\s*path "-1\.Fx"\s*;', node)
+        close = list_close.search(node, fx_list.end()) if fx_list else None
+        at = node_start + close.start() if close else node_close.start() - len(nl) - 4
+        updated = comp_text[:at] + nl + nl.join(effect_lines("    ")) + comp_text[at:]
         mode = "chained"
     else:
-        node_lines = [
-            " EffectNode",
-            " {",
-            '  template "clip" ;',
-            "  {",
-            f'   graphID "{graph_id}" ;',
-            '   child "list" ;',
-            "   {",
-            '    path "-1.Fx" ;',
-            *atomic_lines,
-            "   }",
-            "  }",
-            " }",
-        ]
+        if as_layer:
+            layer_id = 2
+            children = ['   child "list" ;', "   {", '    path "-1.Fx" ;', "   }", '   child "layerList" ;', "   {", "    childIDCounter 3 ;",
+                        '    path "-1.FxLayers" ;', *_CC_LAYER_LINES, *layer_lines(layer_id), "   }"]
+        else:
+            children = ['   child "list" ;', "   {", '    path "-1.Fx" ;', *effect_lines("    "), "   }"]
+        node_lines = [" EffectNode", " {", '  template "clip" ;', "  {", f'   graphID "{graph_id}" ;', *children, "  }", " }"]
         comp_marker = nl + " Composition" + nl
         if comp_marker not in comp_text:
             raise ValueError("Could not locate top-level `Composition` block in `.comp` file")
@@ -371,7 +440,7 @@ def inject_effect_into_comp(
 
         comp = comp.replace(
             f'graph "{graph_id}" 0 ;',
-            f'graph "{graph_id}" 1 1 0 0 0 0 0 0 1 0 ;',
+            f'graph "{graph_id}" 1 1 0 0 0 0 0 0 {2 if as_layer else 1} 0 ;',
             1,
         )
         eg_match = re.search(r"effectGraphs\s+(\d+)([^;]*);", comp)
@@ -411,6 +480,8 @@ def inject_effect_into_comp(
         "composition_name": new_composition_name,
         "param_count": len(params or {}) + (1 if roi is not None else 0),
     }
+    if layer_id is not None:
+        meta.update({"layer": layer_label, "layer_id": layer_id})
     return updated, meta
 
 

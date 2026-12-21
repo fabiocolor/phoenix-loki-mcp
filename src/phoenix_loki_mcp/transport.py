@@ -30,6 +30,9 @@ def _get_win_py_source() -> str:
     global _WIN_PY_SOURCE
     if _WIN_PY_SOURCE is None:
         raw = Path(_win_py.__file__).read_text(encoding="utf-8")
+        # paint.py travels with the worker: its functions are defined after the worker's own, before any action runs.
+        paint_src = Path(_win_py.__file__).with_name("paint.py").read_text(encoding="utf-8")
+        raw += "\n" + paint_src.replace("from __future__ import annotations\n", "", 1)
         # Strip leading module docstring and blank/comment-only lines so the compressed
         # payload stays well under Windows's 8,191-char command-line limit (no scp needed).
         lines = [ln for ln in raw.splitlines() if ln.strip() and not ln.lstrip().startswith("#")]

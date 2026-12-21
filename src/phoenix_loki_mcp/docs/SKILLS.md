@@ -142,9 +142,57 @@ Loading creates a new composition, so the original stays untouched. Check the ch
 it keeps effects as references (type, name, version) without their parameter block; `describe_effects` lists
 both forms.
 
+Add `as_layer=True` to put the effect in a new effect layer instead of on the clip itself
+(`layer_name` names it). A layer has its own mattes, so the effect can then be kept off parts of the
+picture with the next recipe.
+
 To start from media instead, `phoenix.project("create_from_media", project=..., composition=..., source_media=...)`
 makes a project and composition with the clip spliced in. For an image sequence give the first frame file,
 the folder, or a pattern (`A001_%07d.dpx`); the server passes Phoenix the first frame and Phoenix finds the range. Custom OFX builds: pass `ofx_plugin_path` to `phoenix.render`.
+
+## Keep an effect off parts of the picture (Matte Paint)
+
+Matte Paint on an effect layer protects the painted picture from that layer's effect, for example to stop
+DVO Dry Clean from removing something that is not dirt. The paint lives in the project's databases, so it
+is read and written there, with Phoenix closed. Work on the project folder (`project_path`), not its name.
+
+```python
+project = r"D:\Projects\REEL1"
+before = phoenix.paint("read", project_path=project, composition="R1_final", include_unpainted=True)
+layers = [(c["record_in"], c["record_out"], [l["layer"] for l in c["layers"]]) for c in before["clips"]]
+
+plan = dict(project_path=project, composition="R1_final", width=2048, height=1556,
+            strokes=[{"frame": 86412, "points": [[512, 389], [700, 420], [1536, 1167]], "brush_size": 60}],
+            rectangles=[{"frame": 86415, "left": 600, "top": 400, "right": 1400, "bottom": 1000}])
+check = phoenix.paint("write", dry_run=True, **plan)        # what it would add, and whether Phoenix is running
+done = phoenix.paint("write", **plan)                       # done["backup"] is the undo folder
+out = phoenix.render("export_dpx", project="REEL1", composition="R1_final", output_root=r"E:\check\paint",
+                     record_in=86410, length=8)
+result = {"layers": layers, "check": check, "written": done.get("readback"), "backup": done.get("backup"), "render": out.get("ok")}
+```
+
+- `frame` is the record frame on the timeline. Points and boxes are pixels from the top-left corner when
+  `width` and `height` are given, otherwise 0 to 1. `brush_size` is the brush diameter in picture pixels.
+  `softness` runs from 0 (hard edge, protects out to about nine tenths of the radius) to 1 (fades from a
+  quarter to three quarters of the radius). Leave it out for Phoenix's default.
+- One brush size and softness per frame. Paint the same thing on several frames by repeating it per frame.
+- A rectangle is exact: inside it the render equals the picture without the effect. A brush removes the
+  effect's changes but can leave pixels one code value off, so prefer a rectangle when exactness matters.
+- The clip needs an effect layer. `include_unpainted=True` on a read lists every clip's layers. If a clip
+  has none, add the effect with `inject_effect(..., as_layer=True)` and load the composition first. When a
+  clip has several layers, name one with `layer=`.
+- `mode="add"` (default) refuses frames that already have paint. `mode="replace"` replaces all paint of the
+  clips it touches. `mode="clear"` with `record_in` and `record_out` removes paint in that range.
+- The write is refused while Phoenix or Nucoda runs on that machine, or when another machine holds the
+  project's lock. Ask the person to close it. Never stop someone's session.
+- `phoenix.paint("restore", backup=done["backup"])` undoes that one write. It is refused when a painted
+  clip has been saved again since, unless `force=True`.
+- Then render the painted frames and look at them (`get_image`, `get_thumbnails`). Report "written and read
+  back" and "looks right in the render" as two separate things.
+
+`phoenix.paint("read", ..., include_points=True)` returns the stroke points and rectangle boxes of existing
+paint, for example to copy an operator's paint to another version of a reel. Paint also travels inside a
+composition saved with `save_comp`: Phoenix makes new paint rows when it loads the file.
 
 ## Check a delivery folder
 
@@ -172,7 +220,7 @@ result = loki.node_settings(render_dvo_threads=28)    # change one value; the re
 
 ## Phoenix GUI shortcuts (when a person or desktop-control agent drives the GUI)
 
-Prefer the headless library. Open the Phoenix GUI only for real visual work (for example Matte Paint) in an
+Prefer the headless library. Open the Phoenix GUI only for real visual work (for example grading) in an
 exclusive session; headless commands then wait for the lock. Verified on FW2025_4 and FW2026.x:
 
 - `P` mark shot under playhead; `Shift+I` go to In

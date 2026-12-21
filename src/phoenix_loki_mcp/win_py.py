@@ -32,6 +32,9 @@ import zlib
 from pathlib import Path
 from typing import Any
 
+if globals().get("__package__"):
+    from .paint import paint_read, paint_restore, paint_write
+
 
 def _tc_bytes(hdr: bytes) -> bytes:
     """DPX timecode as hh mm ss ff BCD bytes.
@@ -999,7 +1002,23 @@ def act_delete_mcp_note(p: dict[str, Any]) -> dict[str, Any]:
     return {"ok": True, "deleted": str(path)}
 
 
+def _phoenix_process_names() -> list[str]:
+    return [x["name"] for x in _list_procs_by_name({"phoenix_finish.exe", "nucoda.exe", "phoenixbackgroundtaskhost.exe"})]
+
+
+def act_paint(p: dict[str, Any]) -> dict[str, Any]:
+    action = p.get("action")
+    if action == "read":
+        return paint_read(p)
+    if action == "write":
+        return paint_write(p, _phoenix_process_names())
+    if action == "restore":
+        return paint_restore(p, _phoenix_process_names())
+    raise ValueError("paint action must be read, write or restore")
+
+
 ACTIONS = {
+    "paint": act_paint,
     "test_reachable": act_test_reachable,
     "discover": act_discover,
     "run_cli": act_run_cli,

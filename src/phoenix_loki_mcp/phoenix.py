@@ -18,6 +18,7 @@ Built-in safety & reliability guarantees (learned from production lab use):
 from __future__ import annotations
 
 import base64
+import os
 import re
 import uuid
 from pathlib import Path
@@ -35,6 +36,7 @@ from .comp import (
 from .config import TargetSpec, filter_safe_lines, redact_sensitive
 from .dpx import verify_dpx_folder_local, verify_dpx_folder_remote
 from .transport import WindowsTransport, ps_array, ps_quote
+from .win_py import dispatch_win_py
 
 # Shared PowerShell helper snippet injected into Phoenix CLI calls.
 _PS_PHOENIX_HELPERS = r"""
@@ -516,6 +518,14 @@ class PhoenixClient:
             out["error"] = res["error"]
         return out
 
+    def paint_op(self, action: str, **options: Any) -> dict[str, Any]:
+        """Read paint from a project's databases, write Matte Paint strokes into a closed project, or restore a backup."""
+        payload = {"action": action, **{k: v for k, v in options.items() if v is not None}}
+        where = payload.get("project_path") or payload.get("backup") or ""
+        if where and Path(where).is_dir() and os.name != "nt":
+            return dispatch_win_py("paint", payload)
+        return self.transport.run_win_py("paint", payload, timeout=int(options.get("timeout") or 300))
+
     def inspect_project(self, project_path: str, *, probe_sources: bool = False) -> dict[str, Any]:
         """Inspect a Phoenix project folder read-only (SQLite + lock audit), zero Phoenix launch."""
         # If running locally on the same path, use pure Python SQLite directly.
@@ -655,12 +665,11 @@ class PhoenixClient:
                 return {"ok": True, "dry_run": True, "action": action, "arguments": args}
             res = self._run_cli(args, user=user, phoenix_version=phoenix_version, timeout=timeout)
             joined = "\n".join(res.get("lines", []))
-            if (
-                not res.get("ok")
-                and remove_cache is False
-                and "without removing cache (project version does not match executable)" in joined
-            ):
-                res["hint"] = "Project cache version does not match executable. Re-run attach with remove_cache=True."
+            if "without removing cache (project version does not match executable)" in joined:
+                # Phoenix exits 0 here although nothing was attached.
+                res["ok"] = False
+                res["error"] = "Phoenix did not attach the project: it was saved by another version and its cache has to be cleared."
+                res["hint"] = "Re-run attach with remove_cache=True."
             return res
 
         if action == "detach":
@@ -1051,6 +1060,8 @@ class PhoenixClient:
         clip_index: int = 0,
         effect_index: int = 0,
         regenerate_auid: bool = True,
+        as_layer: bool = False,
+        layer_name: str | None = None,
         load_after_inject: bool = False,
         note_name: str | None = None,
         note_effects: list[dict[str, Any]] | None = None,
@@ -1114,6 +1125,8 @@ class PhoenixClient:
                 roi=roi,
                 clip_index=clip_index,
                 regenerate_auid=regenerate_auid,
+                as_layer=as_layer,
+                layer_name=layer_name,
             )
             if dry_run:
                 return {"ok": True, "dry_run": True, "output_comp_path": out_path, **meta}

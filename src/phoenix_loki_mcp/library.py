@@ -123,11 +123,36 @@ class Phoenix:
 
         action: "save_comp" (project, composition, comp_path) | "load_comp" | "inspect_comp" (comp_path)
         | "inject_effect" (comp_path, effect_type, params, roi, clip_index, new_composition_name; chains onto
-        existing effects; effect_version and gui_name are read from list("effects") when omitted)
+        existing effects; effect_version and gui_name are read from list("effects") when omitted; as_layer=True
+        puts the effect in a new effect layer, named layer_name, which paint("write") can then paint a matte on)
         | "update_params" (comp_path, params, clip_index, effect_index) | "create_note" (note_name,
         note_effects, output_comp_path) | "scene_detect" | "generate_proxies".
         """
         return self._call("phoenix_composition", action=action, **options)
+
+    def paint(self, action: str, project_path: str | None = None, dry_run: bool = False, **options: Any) -> dict:
+        """Paint mattes, read and written in the project's databases without launching Phoenix.
+
+        action "read" (project_path, composition, record_in, record_out, include_points, width, height): the painted
+        frames of each clip and effect layer, with brush size, softness, stroke count and soft rectangles.
+        include_points=True adds the stroke points and rectangle boxes: 0 to 1 from the top-left corner, or pixels
+        when width and height are given.
+
+        action "write" (project_path, composition, strokes, rectangles, brush_size, softness, layer, slot, mode,
+        width, height, backup_dir): adds Matte Paint, which keeps the layer's effect off the painted picture.
+        strokes = [{"frame": record frame, "points": [[x, y], ...], "brush_size": 60, "softness": 0.5}, ...];
+        brush_size is the diameter in picture pixels, with one brush size and softness per frame.
+        rectangles = [{"frame": record frame, "left": .., "top": .., "right": .., "bottom": ..}, ...].
+        Coordinates are 0 to 1 from the top-left corner, or pixels when width and height are given.
+        The clip needs an effect layer: one made in Phoenix, or by composition("inject_effect", as_layer=True).
+        mode "add" refuses frames that already have paint, "replace" replaces the paint of the clips it touches,
+        "clear" (record_in, record_out, nothing to paint) removes paint in that range. Phoenix must not be running
+        on the machine and no other machine may hold the project's lock. Both databases are backed up first,
+        and the result names the backup folder. Render the painted frames afterwards to check the picture.
+
+        action "restore" (backup, force): undoes one write, unless a clip it painted has been saved since.
+        """
+        return self._call("phoenix_paint", action=action, project_path=project_path, dry_run=dry_run, **options)
 
     def render(self, action: str, project: str, composition: str, dry_run: bool = False, **options: Any) -> dict:
         """Render or export.

@@ -75,7 +75,7 @@ The left side is the recorded Codex session. The right side shows the output fra
 
 It also works with Claude, Cursor and other agents that support MCP, and with the newest Phoenix and earlier versions.
 
-Limits: Phoenix has no live scripting, so the agent works without the GUI and cannot drive a session that is open. Grading and Matte Paint still need the GUI. The agent can miss damage, so the frames still need to be looked at.
+Limits: Phoenix has no live scripting, so the agent works without the GUI and cannot drive a session that is open. Grading still needs the GUI. The agent can miss damage, so the frames still need to be looked at.
 
 0:00 Loki: DVO Dry Clean and DVO Noise on a reel
 0:51 Re-rendering one damaged frame
@@ -102,7 +102,7 @@ You ask in plain words. The agent reads the documentation from the server, write
 
 In this video Codex cleans a reel in Loki with DVO Dry Clean and DVO Noise, then builds a Phoenix project and exports it. It also works with Claude, Cursor and other agents that support MCP, and with the newest Phoenix and earlier versions.
 
-To be honest about the limits: Phoenix has no live scripting, so the agent cannot drive a session that you have open, and grading or Matte Paint still need the GUI. The agent also passed one damaged frame the first time, and I left that in the video. You still have to look at the frames.
+To be honest about the limits: Phoenix has no live scripting, so the agent cannot drive a session that you have open, and grading still needs the GUI. The agent also passed one damaged frame the first time, and I left that in the video. You still have to look at the frames.
 
 This is an independent project and it is not affiliated with Filmworkz. If you try it and something doesn't work, just open an issue on GitHub.
 

@@ -7,7 +7,7 @@
 An MCP server and command-line tool that let AI agents (Codex, Claude, Cursor and others) drive
 **Filmworkz Phoenix Finish / Nucoda** and **Filmworkz Loki**: build and check Loki presets and
 watchfolders, queue DVO batches, audit every rendered frame and re-render only the bad ones, conform and
-export from Phoenix, and look at the frames.
+export from Phoenix, paint mattes that keep an effect off parts of the picture, and look at the frames.
 
 It follows the design of Blackmagic's built-in DaVinci Resolve MCP: a small set of tools, a script runner,
 and an API reference and recipes the agent reads from the server instead of guessing from training data.
@@ -62,8 +62,37 @@ if check["go"]:
 
 Tools carry read-only / destructive hints, so your AI client asks before anything changes. The library
 behind `run_script` covers everything else: Phoenix projects, media and EDL/AAF conform, composition and
-effect editing, renders and exports, batch files and raw command lines; Loki presets, watchfolders, jobs,
-audit and repair, node settings and raw commands.
+effect editing, effect layers and Matte Paint, renders and exports, batch files and raw command lines; Loki
+presets, watchfolders, jobs, audit and repair, node settings and raw commands.
+
+## Matte Paint without the GUI
+
+A DVO effect in an effect layer can be kept off parts of the picture with Matte Paint. Phoenix keeps that
+paint in the project's databases, and `phoenix.paint` reads and writes it there, with Phoenix closed:
+
+```python
+project = r"D:\Projects\REEL1"
+paint = phoenix.paint("read", project_path=project, composition="R1_final")   # painted frames per clip and layer
+done = phoenix.paint("write", project_path=project, composition="R1_final", width=2048, height=1556,
+                     strokes=[{"frame": 86412, "points": [[512, 389], [1536, 1167]], "brush_size": 60}],
+                     rectangles=[{"frame": 86415, "left": 600, "top": 400, "right": 1400, "bottom": 1000}])
+# done["backup"] is the folder to give phoenix.paint("restore", backup=...) to undo this write
+```
+
+- It writes brush strokes and soft rectangles, one frame at a time, and reads both back with their points.
+  `brush_size` is the brush diameter in picture pixels.
+- The clip needs an effect layer. One made in Phoenix works, and so does one made here:
+  `phoenix.composition("inject_effect", ..., as_layer=True)` puts the effect in a new layer with its mattes.
+- A write is refused while Phoenix runs on that machine or another machine holds the project's lock. Both
+  databases are copied to a backup first, changed in one transaction and read back, and `restore` undoes
+  that one write.
+- How it was checked: the rows it writes are byte for byte what Phoenix saves for the same strokes and
+  rectangles, and painted frames were rendered in Nucoda. Unpainted frames came out bit-identical. Inside a
+  rectangle the render equals the picture without the effect from 2 pixels inside its border, and nothing
+  changes further than about 40 pixels outside it (2048x1556 frame). Under a brush the effect's changes are
+  removed, but Phoenix's own brush matte leaves some pixels one 10-bit code value away from the untouched
+  picture. Use a rectangle where the result must be exact.
+- Always render the painted frames and look at them. The write proves the data, not the picture.
 
 ## Requirements
 
@@ -120,14 +149,15 @@ phoenix-loki-cli call get_thumbnails --args '{"folder":"D:\\OUT\\R1"}' --image-o
 
 | Component | Version | How it was tested |
 |---|---|---|
-| Nucoda | 2025.4.004 | 0.5 live run through the MCP server: project from a DPX sequence, `describe_project`, `describe_effects`, DVO Dry Clean injected with the version read from the app, log DPX export, `verify_output`, frames compared before and after, notes folder read from the app's prefs. Earlier, live end-to-end run (50 steps): project creation, EDL round trip, effect chaining, DPX/ProRes export, auto-heal, batch files, teardown |
+| Nucoda | 2025.4.004 | 0.5 live run through the MCP server: project from a DPX sequence, `describe_project`, `describe_effects`, DVO Dry Clean injected with the version read from the app, log DPX export, `verify_output`, frames compared before and after, notes folder read from the app's prefs. Matte Paint: strokes and rectangles written, rendered and compared pixel by pixel with unpainted and fully painted renders, on a layer made in the GUI and on one made by `inject_effect`, then undone with `restore`. Earlier, live end-to-end run (50 steps): project creation, EDL round trip, effect chaining, DPX/ProRes export, auto-heal, batch files, teardown |
 | Phoenix Restoration & Color | 2026.3.001 | 0.5 live run through the MCP server: project from a DPX sequence pattern (size read from the source), DVO Dry Clean added with the version read from the app, log DPX export, `verify_output`, frames, `.note` write/read/delete, licence and folder checks in `get_status` |
 | Loki | 2026.1.006 | 0.5 live run through the MCP server and `run_script`: preset create/delete, preflight, render, audit, repair of a damaged output (missing, truncated, empty and "(0)" frames) and promote, thumbnails and frames. Earlier, end to end: preset build/update/clone/delete, watchfolder create/edit/enable with a real drop-in render, preflight, `RenderPreset` with DVO Dust and DVO Dry Clean to 10-bit DPX, partial-range renders, audit of a damaged output and automatic recovery, priority change, cancel |
 | Python | 3.14 (controller), 3.x on Windows | Unit suite and live runs |
 
 ## Limits
 
-- Phoenix's headless CLI is the ceiling. Interactive grading, Matte Paint and anything the CLI does not expose need the GUI.
+- Phoenix's headless CLI is the ceiling. Interactive grading and anything the CLI does not expose need the GUI. Matte Paint is the exception: it is read and written in the project's databases.
+- Matte Paint is written one frame at a time, with one brush size and softness per frame. Animated paint, the Shapes tool and keys are not written. Writing was rendered and checked on Nucoda 2025.4 only. It needs Phoenix closed on that machine, so it cannot paint into a session someone has open.
 - `--render-all-frames` exists only from 2026.x; on 2025.x it is omitted with a warning.
 - `--interactive-mode` crashes without a console, so multi-step work uses `--batch-file` / `--ops-file` instead.
 - Loki's WebSocket API has no authentication. Keep `9092` on a trusted network or VPN.
@@ -150,7 +180,7 @@ phoenix-loki-cli call get_thumbnails --args '{"folder":"D:\\OUT\\R1"}' --image-o
 PYTHONPATH=src python3 -m unittest discover -s tests -v
 ```
 
-The suite covers the MCP framing, a live stdio subprocess round trip, a stateful mock Loki WebSocket server, `.comp` effect injection, read-only SQLite inspection, DPX verification, redaction and the safety guards. `scripts/install_skill.py` copies the agent skill in `skills/` into local agent profiles (`--root` adds another skills folder). `scripts/build_skill_bundle.py DEST` builds a self-contained copy of the skill with the server inside it, for machines where nothing should be installed (`--manifest FILE` also records its content hash in a JSON manifest).
+The suite covers the MCP framing, a live stdio subprocess round trip, a stateful mock Loki WebSocket server, `.comp` effect and layer injection, read-only SQLite inspection, Matte Paint reads, writes, refusals and undo on a synthetic project, DPX verification, redaction and the safety guards. `scripts/install_skill.py` copies the agent skill in `skills/` into local agent profiles (`--root` adds another skills folder). `scripts/build_skill_bundle.py DEST` builds a self-contained copy of the skill with the server inside it, for machines where nothing should be installed (`--manifest FILE` also records its content hash in a JSON manifest).
 
 ## Licence
 

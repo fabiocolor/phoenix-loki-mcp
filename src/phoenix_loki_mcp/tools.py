@@ -132,6 +132,46 @@ OPS: list[dict[str, Any]] = [
         ),
     },
     {
+        "name": "phoenix_paint",
+        "description": (
+            "Paint mattes in a Phoenix project, straight from its databases (Phoenix is not launched). `read` lists the "
+            "painted frames per clip and effect layer with brush strokes and soft rectangles. `write` adds Matte Paint "
+            "brush strokes and soft rectangles to an effect layer of a closed project: both databases are backed up, "
+            "changed in one transaction and read back. `restore` undoes one write. Writing is refused while Phoenix "
+            "runs on the machine or another machine holds the project's lock."
+        ),
+        "annotations": _ann(read_only=False, destructive=True),
+        "inputSchema": _schema(
+            {
+                "target": {"type": "string"},
+                "action": {"type": "string", "enum": ["read", "write", "restore"]},
+                "project_path": {"type": "string", "description": "Project folder holding Effect.sqldb and AuxParam.sqldb."},
+                "composition": {"type": "string", "description": "Composition name; optional when the project has one."},
+                "record_in": {"type": "integer"},
+                "record_out": {"type": "integer"},
+                "include_points": {"type": "boolean", "default": False},
+                "include_unpainted": {"type": "boolean", "default": False},
+                "max_frames": {"type": "integer", "default": 200},
+                "width": {"type": "number", "description": "Picture width: with height, points are pixels from the top-left corner."},
+                "height": {"type": "number"},
+                "strokes": {"type": "array", "items": {"type": "object"},
+                            "description": "write: [{frame, points: [[x, y], ...], brush_size, softness}]"},
+                "rectangles": {"type": "array", "items": {"type": "object"},
+                               "description": "write: [{frame, left, top, right, bottom}], same coordinates as the points"},
+                "brush_size": {"type": "number", "description": "Brush diameter in picture pixels, for strokes that give none."},
+                "softness": {"type": "number", "description": "0 (hard edge) to 1; omitted = Phoenix's default."},
+                "layer": {"type": ["string", "integer"], "description": "Effect layer name or number when a clip has several."},
+                "slot": {"type": "integer", "default": 0, "description": "Timeline slot (video track), 0 is the first."},
+                "mode": {"type": "string", "enum": ["add", "replace", "clear"], "default": "add"},
+                "backup_dir": {"type": "string"},
+                "backup": {"type": "string", "description": "restore: the backup folder a write reported."},
+                "force": {"type": "boolean", "default": False},
+                "dry_run": {"type": "boolean", "default": False},
+            },
+            required=["action"],
+        ),
+    },
+    {
         "name": "phoenix_project",
         "description": (
             "Manage Phoenix project lifecycle headlessly: `attach` (optional `--remove-cache`), `detach`, "
@@ -271,6 +311,10 @@ OPS: list[dict[str, Any]] = [
                 "clip_index": {"type": "integer", "default": 0, "minimum": 0},
                 "effect_index": {"type": "integer", "default": 0, "minimum": 0},
                 "regenerate_auid": {"type": "boolean", "default": True},
+                "as_layer": {"type": "boolean", "default": False,
+                             "description": "inject_effect: put the effect in a new effect layer of the clip. A layer has its own mattes, "
+                                            "so Matte Paint (phoenix_paint) can then keep the effect off parts of the picture."},
+                "layer_name": {"type": "string", "description": "Name of the new layer; default is the effect's name."},
                 "load_after_inject": {"type": "boolean", "default": False},
                 "note_name": {"type": "string", "description": "Preset name for create_note."},
                 "note_effects": {
@@ -972,6 +1016,18 @@ class ToolDispatcher:
                     spec = TargetSpec(name="local", transport="local")
             kwargs = {k: v for k, v in params.items() if k != "target"}
             return PhoenixClient(spec).composition_op(**kwargs)
+
+        if name == "phoenix_paint":
+            target_arg = params.get("target")
+            if target_arg:
+                spec = self.registry.resolve(target_arg)
+            else:
+                try:
+                    spec = self.registry.resolve(None)
+                except ValueError:
+                    spec = TargetSpec(name="local", transport="local")
+            kwargs = {k: v for k, v in params.items() if k != "target"}
+            return PhoenixClient(spec).paint_op(**kwargs)
 
         if name == "phoenix_render":
             spec = self.registry.resolve(params.get("target"))

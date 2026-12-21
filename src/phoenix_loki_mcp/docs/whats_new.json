@@ -18,7 +18,10 @@
         "Scripts can call mcp_tool() for tools that take a `name` argument (the preset tools).",
         "create_from_media sizes the project from the first DPX frame when width/height are not given.",
         "get_status shows where each app keeps projects, notes and media cache and warns when a folder is unreachable.",
-        "Live-tested on Phoenix 2026.3.001 as well as Nucoda 2025.4.004: both ends of the supported range."
+        "Live-tested on Phoenix 2026.3.001 as well as Nucoda 2025.4.004: both ends of the supported range.",
+        "phoenix.paint reads and writes Matte Paint in a project's databases without launching Phoenix: brush strokes and soft rectangles per record frame, with a backup, a one-transaction write, an exact readback and an undo (restore).",
+        "inject_effect takes as_layer=True to put an effect in a new effect layer, which has its own mattes to paint on.",
+        "attach now reports a failure when Phoenix refuses a project saved by another version without removing its cache, and says to retry with remove_cache=True."
       ]
     },
     {
@@ -45,7 +48,16 @@
         "--splice needs the first frame file of a sequence (it then reports 'Found range'); a %07d pattern or --range gives 'No files found matching'.",
         "DVO Dry Clean is DvoDust2 version 3 0; an effect injected with the wrong version is dropped when the composition loads.",
         "When it re-saves a composition it writes effects as references (type, name, version, path) without the Effect parameter block.",
-        "Notes, projects and media cache locations are set per installation in root\\Users\\AllUsers\\general.prefs (notesRootDir, projectsRootDir, cacheRootDir)."
+        "Notes, projects and media cache locations are set per installation in root\\Users\\AllUsers\\general.prefs (notesRootDir, projectsRootDir, cacheRootDir).",
+        "Matte Paint is stored outside the composition: each effect layer of a clip's graph (Effect.sqldb) lists one paint set per painted frame, and each set points at a row in AuxParam.sqldb that holds the brush and the stroke points.",
+        "Paint sets must be stored in frame order. A set appended out of order is ignored when the frame renders.",
+        "Brush size is the brush diameter in picture pixels. Stroke points and rectangle corners are stored 0 to 1 with the origin at the bottom-left.",
+        "A soft rectangle protects the picture exactly from 2 pixels inside its border, with a soft edge reaching about 40 pixels outside on a 2048x1556 frame. A brush matte removes the effect's changes but leaves some pixels one 10-bit code value off.",
+        "Opening a project rewrites small housekeeping rows in its databases even when nothing is saved, so file hashes change without any edit.",
+        "The <project id>.lock file and its .lock.owner file in a project folder name the machine that opened the project. They can stay behind after Phoenix has closed, so a lock alone does not prove a session is open. A project that was only attached from the command line has none.",
+        "Attaching a project saved by another version exits with code 0 but prints 'Cannot attach ... without removing cache'; it only attaches with --remove-cache.",
+        "A composition saved to a .comp file carries its paint, and loading it creates new paint rows for the new composition.",
+        "An effect layer is a 'layer' entry in the graph's layerList with twelve standard matte tools and a list for its effects; the ninth number of the clip's graph line is the number of layers."
       ]
     },
     {

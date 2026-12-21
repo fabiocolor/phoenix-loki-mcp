@@ -110,6 +110,49 @@ class TestCompSqliteAndDpx(unittest.TestCase):
         self.assertIn("width=1920", spec)
         self.assertIn("scale=2", spec)
 
+    def test_effect_as_a_new_layer(self):
+        # Effect-free clip: the node gets an empty clip effect list and a layer list with the base layer and the new one.
+        step1, meta1 = inject_effect_into_comp(SAMPLE_COMP, effect_type="DvoDust2", gui_name="DVO Dry Clean", effect_version="3 0",
+                                               params={"fThreshold": 0.4}, as_layer=True, regenerate_auid=False)
+        self.assertEqual((meta1["mode"], meta1["layer"], meta1["layer_id"]), ("created", "DVO Dry Clean", 2))
+        nl = "\r\n" if "\r\n" in step1 else "\n"
+        self.assertIn(nl.join(['   child "list" ;', "   {", '    path "-1.Fx" ;', "   }", '   child "layerList" ;', "   {",
+                               "    childIDCounter 3 ;", '    path "-1.FxLayers" ;', '    child "layer" ;', "    {", "     version 2 ;",
+                               '     name "CC Layer" ;']), step1)
+        self.assertIn(nl.join(['     child "atomic" ;', "     {", '      default "PaintAlphaLayerPaintMatte" ;', '      type "PaintAlpha" 1 0 ;',
+                               '      name "Matte Paint" ;', '      path "-1.FxLayers.Layer-2.-1.-5.PaintAlpha" ;', "     }"]), step1)
+        self.assertIn(nl.join(['     child "list" ;', "     {", '      path "-1.FxLayers.Layer-2.Fx" ;', '      child "atomic" ;', "      {",
+                               '       type "DvoDust2" 3 0 ;']), step1)
+        self.assertIn('       path "-1.FxLayers.Layer-2.Fx.DvoDust2" ;', step1)
+        self.assertRegex(step1, r'graph "[0-9a-f-]+" 1 1 0 0 0 0 0 0 2 0 ;')
+        self.assertEqual(step1.count("{"), step1.count("}"))
+
+        # A second layer on the same clip takes the next id, and the clip's layer count follows.
+        step2, meta2 = inject_effect_into_comp(step1, effect_type="DvoFrameLock", gui_name="DVO Frame Lock", effect_version="1 0",
+                                               as_layer=True, layer_name="Stabilise", regenerate_auid=False)
+        self.assertEqual((meta2["mode"], meta2["layer"], meta2["layer_id"]), ("chained", "Stabilise", 3))
+        self.assertIn("    childIDCounter 4 ;", step2)
+        self.assertIn('     name "Stabilise" ;', step2)
+        self.assertIn('       path "-1.FxLayers.Layer-3.Fx.DvoFrameLock" ;', step2)
+        self.assertRegex(step2, r'graph "[0-9a-f-]+" 1 1 0 0 0 0 0 0 3 0 ;')
+        self.assertLess(step2.index('name "DVO Dry Clean" ;'), step2.index('name "Stabilise" ;'))
+
+        # A clip effect still goes into the clip's own list, ahead of the layers.
+        step3, meta3 = inject_effect_into_comp(step2, effect_type="DvoGrain", gui_name="DVO Grain", effect_version="1 0", regenerate_auid=False)
+        self.assertEqual(meta3["mode"], "chained")
+        self.assertIn('     path "-1.Fx.DvoGrain" ;', step3)
+        self.assertLess(step3.index('path "-1.Fx.DvoGrain"'), step3.index('child "layerList"'))
+        self.assertEqual(step3.count("{"), step3.count("}"))
+
+        # A clip that only has clip effects gets its layer list after them.
+        plain, _ = inject_effect_into_comp(SAMPLE_COMP, effect_type="DvoGrain", gui_name="DVO Grain", effect_version="1 0", regenerate_auid=False)
+        layered, meta4 = inject_effect_into_comp(plain, effect_type="DvoDust2", gui_name="DVO Dry Clean", effect_version="3 0",
+                                                 as_layer=True, regenerate_auid=False)
+        self.assertEqual((meta4["mode"], meta4["layer_id"]), ("chained", 2))
+        self.assertLess(layered.index('path "-1.Fx.DvoGrain"'), layered.index('child "layerList"'))
+        self.assertRegex(layered, r'graph "[0-9a-f-]+" 1 1 0 0 0 0 0 0 2 0 ;')
+        self.assertEqual(layered.count("{"), layered.count("}"))
+
     def test_comp_multi_effect_chain_update_and_note(self):
         # 1. Inject first effect
         step1, meta1 = inject_effect_into_comp(

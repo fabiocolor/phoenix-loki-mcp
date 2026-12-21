@@ -34,7 +34,9 @@ def instructions() -> str:
         "or composition rather than scripting it, `get_image` and `get_thumbnails` to look at frames, and "
         "`verify_output` to check renders. Always use `get_whats_new` to learn about Phoenix and Loki behaviour "
         "you are not aware of. Phoenix commands only run while no GUI session holds the project; never work "
-        "around that lock. SAFETY.md lists what is refused and why. Agent presets are written as Loki presets "
+        "around that lock. Matte Paint is read and written in the project's databases with `phoenix.paint`, only "
+        "while Phoenix is closed on that machine; use its SKILLS.md recipe. SAFETY.md lists what is refused and "
+        "why. Agent presets are written as Loki presets "
         "named MCP_... and Phoenix notes in Notes\\MCP."
     )
 

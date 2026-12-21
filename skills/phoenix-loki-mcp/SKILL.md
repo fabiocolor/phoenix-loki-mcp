@@ -1,6 +1,6 @@
 ---
 name: phoenix-loki-mcp
-description: Operate Filmworkz Phoenix Finish / Nucoda and Filmworkz Loki through the phoenix_loki MCP server (phoenix-loki-mcp / phoenix-loki-cli). Use for Loki DVO batch work (presets, watchfolders, preflight, queueing, frame-by-frame audits and re-rendering bad frames), Phoenix headless work (projects, EDL/AAF conform, DVO/OFX effect chains, .note presets, log DPX export and verification), and looking at DPX frames.
+description: Operate Filmworkz Phoenix Finish / Nucoda and Filmworkz Loki through the phoenix_loki MCP server (phoenix-loki-mcp / phoenix-loki-cli). Use for Loki DVO batch work (presets, watchfolders, preflight, queueing, frame-by-frame audits and re-rendering bad frames), Phoenix headless work (projects, EDL/AAF conform, DVO/OFX effect chains and layers, Matte Paint strokes and rectangles, .note presets, log DPX export and verification), and looking at DPX frames.
 ---
 
 # Phoenix & Loki MCP (`phoenix_loki`)
@@ -26,6 +26,8 @@ Rules that matter in practice:
 - After every Loki batch, audit the output (`loki.audit`); Loki's own listing hides missing frames.
 - Loki sources use `name_[first-last].ext`; outputs are full file patterns (`D:\OUT\SHOT_.dpx`).
 - Keep "rendered", "structurally valid" and "visually approved" as separate claims when reporting.
+- Matte Paint (`phoenix.paint`) is read and written in the project's databases with Phoenix closed on that
+  machine. Follow the SKILLS.md recipe, keep the backup folder it reports, and render the painted frames.
 
 If the `phoenix_loki` tools are not connected, the same tools run from a shell: `phoenix-loki-cli list-tools`
 and `phoenix-loki-cli call <tool> --args '{...}'`. When this skill folder has a `server/` folder, run
