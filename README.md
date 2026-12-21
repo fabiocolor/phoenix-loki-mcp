@@ -182,6 +182,10 @@ PYTHONPATH=src python3 -m unittest discover -s tests -v
 
 The suite covers the MCP framing, a live stdio subprocess round trip, a stateful mock Loki WebSocket server, `.comp` effect and layer injection, read-only SQLite inspection, Matte Paint reads, writes, refusals and undo on a synthetic project, DPX verification, redaction and the safety guards. `scripts/install_skill.py` copies the agent skill in `skills/` into local agent profiles (`--root` adds another skills folder). `scripts/build_skill_bundle.py DEST` builds a self-contained copy of the skill with the server inside it, for machines where nothing should be installed (`--manifest FILE` also records its content hash in a JSON manifest).
 
+## Support
+
+phoenix-loki-mcp is free and open source. Developing it is not free, though: inference, AI subscriptions and compute all cost money. If it is useful to you, you can support the work on [Ko-fi](https://ko-fi.com/fabiocolor) or [PayPal](https://paypal.me/fabiocolor). Any help is welcome, and thank you.
+
 ## Licence
 
 MIT. See [LICENSE](LICENSE).
