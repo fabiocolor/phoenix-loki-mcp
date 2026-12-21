@@ -397,18 +397,43 @@ OPS: list[dict[str, Any]] = [
         ),
     },
     {
+        "name": "phoenix_auto_fix",
+        "description": (
+            "Phoenix Finish 2026.4+ defect analysis. Reports measurements and recommended DVOs by default. "
+            "apply=true changes the project's clip effect stacks. Use dry_run=true to preview the command."
+        ),
+        "annotations": _ann(read_only=False, destructive=True),
+        "inputSchema": _schema(
+            {
+                "target": {"type": "string"},
+                "project": {"type": "string"},
+                "composition": {"type": "string"},
+                "apply": {"type": "boolean", "default": False},
+                "source": {"type": "boolean", "default": False},
+                "record_in": {"type": "integer"},
+                "length": {"type": "integer", "minimum": 1},
+                "dry_run": {"type": "boolean", "default": False},
+                "user": {"type": "string"},
+                "phoenix_version": {"type": "string"},
+                "timeout": {"type": "integer", "default": 1800},
+            },
+            required=["project", "composition"],
+        ),
+    },
+    {
         "name": "phoenix_batch",
         "description": (
             "Execute a sequence of Phoenix CLI commands in a single Phoenix process startup via `--batch-file` "
-            "(any full CLI lines) or `--ops-file` (splice/overwrite/add-version/replace-source rows). Defaults to `dry_run=True`."
+            "(any full CLI lines), `--ops-file` (splice/overwrite/add-version/replace-source rows), or `--export-batch` "
+            "(mode=export, Phoenix Finish 2026.4+). Defaults to `dry_run=True`."
         ),
         "annotations": _ann(read_only=False, destructive=False),
         "inputSchema": _schema(
             {
                 "target": {"type": "string"},
                 "commands": {"type": "array", "items": {"type": "string"}, "minItems": 1},
-                "mode": {"type": "string", "enum": ["batch", "ops"], "default": "batch"},
-                "project": {"type": "string", "description": "Required for mode='ops'."},
+                "mode": {"type": "string", "enum": ["batch", "ops", "export"], "default": "batch"},
+                "project": {"type": "string", "description": "Required for mode='ops' or mode='export'."},
                 "composition": {"type": "string", "description": "Required for mode='ops'."},
                 "dry_run": {"type": "boolean", "default": True},
                 "user": {"type": "string"},
@@ -1033,6 +1058,11 @@ class ToolDispatcher:
             spec = self.registry.resolve(params.get("target"))
             kwargs = {k: v for k, v in params.items() if k != "target"}
             return PhoenixClient(spec).render_op(**kwargs)
+
+        if name == "phoenix_auto_fix":
+            spec = self.registry.resolve(params.get("target"))
+            kwargs = {k: v for k, v in params.items() if k != "target"}
+            return PhoenixClient(spec).auto_fix(**kwargs)
 
         if name == "phoenix_batch":
             spec = self.registry.resolve(params.get("target"))
