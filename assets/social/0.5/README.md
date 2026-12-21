@@ -10,8 +10,6 @@ The videos are attached to the [0.5.0 release](https://github.com/fabiocolor/pho
 |---|---|---|
 | [phoenix-loki-mcp-0.5-16x9.mp4](https://github.com/fabiocolor/phoenix-loki-mcp/releases/download/v0.5.0/phoenix-loki-mcp-0.5-16x9.mp4) | 16:9, 1920×1080, 24 fps, 2 min 34 s, H.264, no audio | LinkedIn, YouTube, X |
 | [phoenix-loki-mcp-0.5-9x16.mp4](https://github.com/fabiocolor/phoenix-loki-mcp/releases/download/v0.5.0/phoenix-loki-mcp-0.5-9x16.mp4) | 9:16, 1080×1920, 24 fps, 2 min 30 s, H.264, no audio | Instagram Reels, YouTube Shorts |
-| [phoenix-loki-mcp-0.5-short-16x9.mp4](https://github.com/fabiocolor/phoenix-loki-mcp/releases/download/v0.5.0/phoenix-loki-mcp-0.5-short-16x9.mp4) | 16:9, 1920×1080, 24 fps, 59.5 s, H.264, no audio | One-minute cut, for X accounts limited to 2 min 20 s |
-| [phoenix-loki-mcp-0.5-short-9x16.mp4](https://github.com/fabiocolor/phoenix-loki-mcp/releases/download/v0.5.0/phoenix-loki-mcp-0.5-short-9x16.mp4) | 9:16, 1080×1920, 24 fps, 59.5 s, H.264, no audio | One-minute cut, for stories and other short slots |
 | [cover-16x9.jpg](cover-16x9.jpg) | 1920×1080 | LinkedIn and YouTube thumbnail |
 | [cover-9x16.jpg](cover-9x16.jpg) | 1080×1920 | Reel and Short cover |
 | [social-preview.jpg](social-preview.jpg) | 1280×640 | Link preview of the repository |
@@ -117,7 +115,7 @@ Footage: Tina, A Girl of Mexico (1946) and Europe at Your Window (1950), Preling
 
 ## X (16:9)
 
-Video: `phoenix-loki-mcp-0.5-16x9.mp4`. It runs 2 min 34 s, which is over the 2 min 20 s limit of accounts without Premium. Use `phoenix-loki-mcp-0.5-short-16x9.mp4` in that case.
+Video: `phoenix-loki-mcp-0.5-16x9.mp4`.
 
 ```
 Phoenix & Loki MCP 0.5 is out.
