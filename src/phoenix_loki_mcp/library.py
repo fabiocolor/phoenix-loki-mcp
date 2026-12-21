@@ -164,14 +164,31 @@ class Phoenix:
         return self._call("phoenix_render", action=action, project=project, composition=composition,
                           dry_run=dry_run, **options)
 
+    def auto_fix(self, project: str, composition: str, *, apply: bool = False, source: bool = False,
+                 record_in: int | None = None, length: int | None = None, dry_run: bool = False,
+                 user: str | None = None, phoenix_version: str | None = None, timeout: int = 1800) -> dict:
+        """Measure defects and report recommended DVO effects (Phoenix Finish 2026.4+).
+
+        apply=True adds the effects to clip stacks. Remove the added effects to undo.
+        source=True ignores existing effects. Use record_in and length to limit measurement,
+        and dry_run=True to preview the command without running Phoenix.
+        """
+        return self._call("phoenix_auto_fix", project=project, composition=composition,
+                          apply=apply, source=source, record_in=record_in, length=length,
+                          dry_run=dry_run, user=user, phoenix_version=phoenix_version, timeout=timeout)
+
     def batch(self, commands: list, mode: str = "batch", project: str | None = None,
-              composition: str | None = None, dry_run: bool = False, timeout: int = 1800) -> dict:
+              composition: str | None = None, dry_run: bool = False, timeout: int = 1800,
+              *, user: str | None = None, phoenix_version: str | None = None, ofx_plugin_path: str = "") -> dict:
         """Run several command lines in one Phoenix startup (--batch-file, or --ops-file with mode="ops").
 
         Each command is one line of Phoenix options, e.g. '--project "P" --composition "C" --conform'.
+        mode="export" uses --export-batch (Phoenix Finish 2026.4+). Supply project and one
+        '--composition "C" --export "PATH"' line per export, with optional export flags.
         """
         return self._call("phoenix_batch", commands=commands, mode=mode, project=project,
-                          composition=composition, dry_run=dry_run, timeout=timeout)
+                          composition=composition, dry_run=dry_run, timeout=timeout, user=user,
+                          phoenix_version=phoenix_version, ofx_plugin_path=ofx_plugin_path)
 
     def cli(self, arguments: list, timeout: int = 180, require_unlocked: bool = True) -> dict:
         """Run one raw Phoenix command line, e.g. ["--project", "P", "--list"]. The user flag is added for you.

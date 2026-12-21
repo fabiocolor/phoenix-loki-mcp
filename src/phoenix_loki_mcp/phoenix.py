@@ -185,6 +185,33 @@ function Invoke-PhoenixProc {
     }
 }
 
+function Assert-PhoenixCliFeatures {
+    param([string]$Executable, [string[]]$Arguments)
+    $features = @(@('--auto-fix', '--export-batch') | Where-Object { $_ -in $Arguments })
+    if ($features.Count -eq 0) { return }
+    $helpResult = Invoke-PhoenixProc -Executable $Executable -Arguments @('--help') -TimeoutSeconds 30
+    foreach ($feature in $features) {
+        $pattern = '^\s*' + [regex]::Escape($feature) + '(?=\s|$)'
+        if ($helpResult.exit_code -ne 0 -or -not ($helpResult.lines -match $pattern)) {
+            throw "$feature requires Phoenix Finish 2026.4 or later. The selected executable does not advertise it in --help: $Executable"
+        }
+    }
+}
+
+function Assert-PhoenixAutoFixTarget {
+    param([string]$Executable, [string]$UserName, [string]$Project, [string]$Composition)
+    $projectList = Invoke-PhoenixProc -Executable $Executable -Arguments @('--user', $UserName, '--list') -TimeoutSeconds 30
+    $projectPattern = '^\s*\d+:\s*' + [regex]::Escape($Project) + '(?:\s+\(online\))?(?:\s+-\s+.*)?\s*$'
+    if ($projectList.exit_code -ne 0 -or -not ($projectList.lines -cmatch $projectPattern)) {
+        throw "Auto-fix needs an existing online project. Could not verify '$Project' in --list."
+    }
+    $compList = Invoke-PhoenixProc -Executable $Executable -Arguments @('--user', $UserName, '--project', $Project, '--list') -TimeoutSeconds 30
+    $compPattern = '^\s*\d+:\s*' + [regex]::Escape($Composition) + '(?:\s+\(online\))?(?:\s+-\s+.*)?\s*$'
+    if ($compList.exit_code -ne 0 -or -not ($compList.lines -cmatch $compPattern)) {
+        throw "Auto-fix needs an existing composition. Could not verify '$Composition' in '$Project'."
+    }
+}
+
 function Assert-PhoenixUnlocked {
     param([string]$Executable, [int]$LockTimeoutSeconds = 30)
     $r = Invoke-PhoenixProc -Executable $Executable -Arguments @('--testlock') -TimeoutSeconds $LockTimeoutSeconds
@@ -220,6 +247,47 @@ def _flag_licence(raw: dict[str, Any]) -> dict[str, Any]:
 
 def _strip_ansi(line: str) -> str:
     return re.sub(r"\x1b\[[0-?]*[ -/]*[@-~]", "", line)
+
+
+_GPU_DIAGNOSTIC = re.compile(
+    r"^\s*\[(?:GPUCAPS|gpuPipeline|VRAM_BUDGET|POOL_[^\]]*|RESIDENCY|GUSDIAG[^\]]*)\]", re.I
+)
+_AUTOFIX_FIELD = re.compile(r'(?<![^\s,;])([\w.-]+)\s*=\s*("(?:[^"\\]|\\.)*"|[^\s,;]+)')
+
+
+def _parse_autofix(lines: list[str]) -> list[dict[str, Any]]:
+    records = []
+    for line in lines:
+        match = re.match(r"^\s*\[AUTOFIX\]\s*(.*)$", _strip_ansi(line))
+        if not match:
+            continue
+        message = match[1]
+        fields: dict[str, Any] = {}
+        for name, value in _AUTOFIX_FIELD.findall(message):
+            if re.fullmatch(r"[+-]?[0-9]+", value):
+                fields[name] = int(value)
+            elif re.fullmatch(r"[+-]?(?:[0-9]+(?:\.[0-9]*)?|\.[0-9]+)(?:[eE][+-]?[0-9]+)?", value):
+                number = float(value)
+                fields[name] = number if abs(number) != float("inf") else value
+            else:
+                fields[name] = value[1:-1] if value.startswith('"') else value
+        records.append({"message": message, "fields": fields})
+    return records
+
+
+def _clean_cli_output(
+    raw: dict[str, Any], *, max_lines: int = 300, autofix: bool = False
+) -> dict[str, Any]:
+    lines = [str(line) for line in _as_list(raw.get("lines"))
+             if not _GPU_DIAGNOSTIC.match(_strip_ansi(str(line)))]
+    if autofix:
+        # Measurements earlier in a long run still belong in the structured report.
+        raw["autofix"] = _parse_autofix([redact_sensitive(line) for line in lines])
+    if "lines" in raw:
+        raw["lines"] = filter_safe_lines(lines, max_lines=max_lines)
+    if raw.get("error"):
+        raw["error"] = redact_sensitive(str(raw["error"]))
+    return raw
 
 
 def _as_list(val: Any) -> list[Any]:
@@ -277,6 +345,7 @@ class PhoenixClient:
         timeout: int = 180,
         ofx_plugin_path: str = "",
         include_user_flag: bool = True,
+        auto_fix_target: tuple[str, str] | None = None,
     ) -> dict[str, Any]:
         eff_version = phoenix_version or self.target.phoenix_version or ""
         eff_path = phoenix_path or self.target.phoenix_path or ""
@@ -288,6 +357,18 @@ class PhoenixClient:
             raise ValueError("--capture-list is blocked on Phoenix FW2026.1 due to a documented native crash.")
 
         full_args = (["--user", eff_user] if include_user_flag else []) + [str(a) for a in arguments]
+        autofix = "--auto-fix" in full_args
+        gated = autofix or "--export-batch" in full_args
+        require_unlocked = require_unlocked or gated
+        transport_timeout = max(timeout + lock_timeout + 30, 90) + (30 if gated else 0)
+        target_check = ""
+        if auto_fix_target:
+            project, composition = auto_fix_target
+            target_check = (
+                f"Assert-PhoenixAutoFixTarget -Executable $exe -UserName {ps_quote(eff_user)} "
+                f"-Project {ps_quote(project)} -Composition {ps_quote(composition)}"
+            )
+            transport_timeout += 60
         if self.transport.use_python():
             raw = self.transport.run_win_py(
                 "run_cli",
@@ -300,14 +381,11 @@ class PhoenixClient:
                     "lock_timeout": int(lock_timeout),
                     "timeout": int(timeout),
                     "ofx_plugin_path": ofx_plugin_path,
+                    **({"auto_fix_target": [eff_user, *auto_fix_target]} if auto_fix_target else {}),
                 },
-                timeout=max(timeout + lock_timeout + 30, 90),
+                timeout=transport_timeout,
             )
-            if isinstance(raw.get("lines"), list):
-                raw["lines"] = filter_safe_lines([str(x) for x in raw["lines"]], max_lines=300)
-            if raw.get("error"):
-                raw["error"] = redact_sensitive(str(raw["error"]))
-            return _flag_licence(raw)
+            return _flag_licence(_clean_cli_output(raw, autofix=autofix))
 
         lock_stmt = (
             f"$lockCheck = Assert-PhoenixUnlocked -Executable $exe -LockTimeoutSeconds {int(lock_timeout)}"
@@ -332,6 +410,8 @@ class PhoenixClient:
                 }}
             }}
             {lock_stmt}
+            Assert-PhoenixCliFeatures -Executable $exe -Arguments $runArgs
+            {target_check}
             $run = Invoke-PhoenixProc -Executable $exe -Arguments $runArgs -TimeoutSeconds {int(timeout)} -OfxPluginPath {ps_quote(ofx_plugin_path)}
             $result = [ordered]@{{
                 ok = ($run.exit_code -eq 0)
@@ -345,12 +425,8 @@ class PhoenixClient:
             if ($warnings.Count -gt 0) {{ $result['warnings'] = $warnings }}
             """
         )
-        raw = self.transport.run_powershell_json(script, timeout=max(timeout + lock_timeout + 30, 90))
-        if isinstance(raw.get("lines"), list):
-            raw["lines"] = filter_safe_lines([str(x) for x in raw["lines"]], max_lines=300)
-        if raw.get("error"):
-            raw["error"] = redact_sensitive(str(raw["error"]))
-        return _flag_licence(raw)
+        raw = self.transport.run_powershell_json(script, timeout=transport_timeout)
+        return _flag_licence(_clean_cli_output(raw, autofix=autofix))
 
     def discover(self, *, check_lock: bool = True, lock_timeout: int = 20) -> dict[str, Any]:
         """Discover Phoenix/Nucoda installations, active processes, Reprise feature names, and GUI lock."""
@@ -736,8 +812,7 @@ class PhoenixClient:
                     },
                     timeout=timeout + 45,
                 )
-                if isinstance(res.get("lines"), list):
-                    res["lines"] = filter_safe_lines([str(x) for x in res["lines"]], max_lines=200)
+                _clean_cli_output(res, max_lines=200)
                 return _flag_licence({"action": "create_from_media", "project": project, "composition": composition, **res})
             spec_b64 = base64.b64encode(spec_text.encode("utf-8")).decode("ascii")
             script = (
@@ -766,8 +841,7 @@ class PhoenixClient:
                 """
             )
             res = self.transport.run_powershell_json(script, timeout=timeout + 45)
-            if isinstance(res.get("lines"), list):
-                res["lines"] = filter_safe_lines([str(x) for x in res["lines"]], max_lines=200)
+            _clean_cli_output(res, max_lines=200)
             return _flag_licence(res)
 
         if action in {"remove_project", "remove_composition", "remove_clip"}:
@@ -1714,6 +1788,41 @@ class PhoenixClient:
             "repaired_frames": repaired,
         }
 
+    def auto_fix(
+        self,
+        project: str,
+        composition: str,
+        *,
+        apply: bool = False,
+        source: bool = False,
+        record_in: int | None = None,
+        length: int | None = None,
+        dry_run: bool = False,
+        user: str | None = None,
+        phoenix_version: str | None = None,
+        timeout: int = 1800,
+    ) -> dict[str, Any]:
+        """Measure defects, or explicitly apply Phoenix's recommended DVO effects."""
+        if not project.strip() or not composition.strip():
+            raise ValueError("project and composition are required for auto-fix")
+        if not all(isinstance(value, bool) for value in (apply, source, dry_run)):
+            raise ValueError("apply, source and dry_run must be booleans")
+        if length is not None and length <= 0:
+            raise ValueError("length must be positive")
+        args = ["--project", project, "--composition", composition, "--auto-fix"]
+        if apply:
+            args.append("apply")
+        if source:
+            args.append("source")
+        if record_in is not None:
+            args.extend(["--record-in", str(record_in)])
+        if length is not None:
+            args.extend(["--length", str(length)])
+        if dry_run:
+            return {"ok": True, "dry_run": True, "arguments": args, "apply": apply}
+        return self._run_cli(args, user=user, phoenix_version=phoenix_version, timeout=timeout,
+                             auto_fix_target=(project, composition))
+
     def run_batch(
         self,
         commands: list[str],
@@ -1727,19 +1836,37 @@ class PhoenixClient:
         ofx_plugin_path: str = "",
         timeout: int = 1800,
     ) -> dict[str, Any]:
-        """Run multiple Phoenix commands in one process via `--batch-file` or `--ops-file`."""
+        """Run multiple Phoenix commands in one process, including export-only batches."""
         if not commands:
             raise ValueError("commands list must not be empty")
-        if mode not in {"batch", "ops"}:
-            raise ValueError("mode must be 'batch' or 'ops'")
+        flags = {"batch": "--batch-file", "ops": "--ops-file", "export": "--export-batch"}
+        if mode not in flags:
+            raise ValueError("mode must be 'batch', 'ops', or 'export'")
+        if mode == "export":
+            if not project or not project.strip() or composition is not None:
+                raise ValueError("mode='export' requires a project and a --composition on each export line")
+            if any(len(cmd.splitlines()) > 1 for cmd in commands):
+                raise ValueError("Supply one export command per commands entry")
+            commands = [line for cmd in commands if (line := cmd.strip()) and not line.startswith("#")]
+            if not commands:
+                raise ValueError("At least one export command is required")
+            for cmd in commands:
+                tokens = re.findall(r'(?:"[^"]*"|[^"\s])+', cmd)
+                if (len(tokens) < 4 or tokens[0] != "--composition" or "--export" not in tokens[2:-1]):
+                    raise ValueError("Each export line must start with --composition and include --export PATH")
+                if {"--batch-file", "--ops-file", "--project", "-p"}.intersection(tokens):
+                    raise ValueError("Export lines cannot change project or run nested batches")
         if mode == "ops" and (not project or not composition):
             raise ValueError("project and composition are required when mode='ops'")
         for cmd in commands:
+            options = re.findall(r'(?:"[^"]*"|[^"\s])+', cmd)
+            if {"--auto-fix", "--export-batch"}.intersection(options):
+                raise ValueError("Use phoenix.auto_fix or batch mode='export' for Phoenix Finish 2026.4 features")
             if "--capture-list" in cmd:
                 raise ValueError("--capture-list is blocked inside batch files for FW2026.1 crash safety.")
 
         content = "\n".join(c.strip() for c in commands if c.strip()) + "\n"
-        flag = "--batch-file" if mode == "batch" else "--ops-file"
+        flag = flags[mode]
         extra_prefix: list[str] = []
         if project:
             extra_prefix.extend(["--project", project])
@@ -1777,17 +1904,18 @@ class PhoenixClient:
                     "timeout": int(timeout),
                     "ofx_plugin_path": ofx_plugin_path,
                 },
-                timeout=timeout + 45,
+                timeout=timeout + (75 if mode == "export" else 45),
             )
-            if isinstance(res.get("lines"), list):
-                res["lines"] = filter_safe_lines([str(x) for x in res["lines"]], max_lines=300)
-            return res
+            _clean_cli_output(res, max_lines=300)
+            return _flag_licence(res) if mode == "export" else res
         b64 = base64.b64encode(content.encode("utf-8")).decode("ascii")
+        app_arg = f" -PreferredApp {ps_quote(eff_app)}" if mode == "export" else ""
         script = (
             _PS_PHOENIX_HELPERS
             + f"""
-            $exe = Resolve-PhoenixExe -ExplicitPath {ps_quote(eff_path)} -RequestedVersion {ps_quote(eff_version)}
+            $exe = Resolve-PhoenixExe -ExplicitPath {ps_quote(eff_path)} -RequestedVersion {ps_quote(eff_version)}{app_arg}
             $lockCheck = Assert-PhoenixUnlocked -Executable $exe -LockTimeoutSeconds 30
+            Assert-PhoenixCliFeatures -Executable $exe -Arguments @({ps_quote(flag)})
             $bf = Join-Path $env:TEMP ("phx_batch_" + [guid]::NewGuid().ToString('N') + ".txt")
             try {{
                 [IO.File]::WriteAllBytes($bf, [Convert]::FromBase64String({ps_quote(b64)}))
@@ -1807,10 +1935,9 @@ class PhoenixClient:
             }}
             """
         )
-        res = self.transport.run_powershell_json(script, timeout=timeout + 45)
-        if isinstance(res.get("lines"), list):
-            res["lines"] = filter_safe_lines([str(x) for x in res["lines"]], max_lines=300)
-        return res
+        res = self.transport.run_powershell_json(script, timeout=timeout + (75 if mode == "export" else 45))
+        _clean_cli_output(res, max_lines=300)
+        return _flag_licence(res) if mode == "export" else res
 
     def workspace_inspect(
         self,
@@ -1841,7 +1968,7 @@ class PhoenixClient:
                 parsed = parse_param_layout_configs(text, effect_filter=effect_filter)
                 return {"ok": True, "config_path": raw["config_path"], **parsed}
             if kind == "logs" and isinstance(raw.get("latest_tail"), list):
-                raw["latest_tail"] = filter_safe_lines([str(x) for x in raw["latest_tail"]], max_lines=tail_lines)
+                raw["latest_tail"] = _clean_cli_output({"lines": raw["latest_tail"]}, max_lines=tail_lines)["lines"]
             return raw
 
         if kind == "effect_schema":
@@ -1917,9 +2044,7 @@ class PhoenixClient:
             if raw.get("ok"):
                 raw["recent_logs"] = _as_list(raw.get("recent_logs"))
                 raw["recent_minidumps"] = _as_list(raw.get("recent_minidumps"))
-                raw["latest_tail"] = filter_safe_lines(
-                    [str(x) for x in _as_list(raw.get("latest_tail"))], max_lines=tail_lines
-                )
+                raw["latest_tail"] = _clean_cli_output({"lines": raw.get("latest_tail")}, max_lines=tail_lines)["lines"]
             return raw
 
         if kind in {"users", "notes", "ocio_luts", "format_specs"}:

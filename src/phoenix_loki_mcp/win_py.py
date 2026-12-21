@@ -338,6 +338,32 @@ def act_discover(p: dict[str, Any]) -> dict[str, Any]:
     }
 
 
+def _assert_phoenix_cli_features(exe: str, arguments: list[str]) -> None:
+    features = {"--auto-fix", "--export-batch"}.intersection(arguments)
+    if not features:
+        return
+    result = _invoke_phoenix(exe, ["--help"], timeout=30)
+    for feature in sorted(features):
+        pattern = re.compile(r"^\s*" + re.escape(feature) + r"(?=\s|$)")
+        if result["exit_code"] != 0 or not any(pattern.match(line) for line in result["lines"]):
+            raise ValueError(
+                f"{feature} requires Phoenix Finish 2026.4 or later. "
+                f"The selected executable does not advertise it in --help: {exe}"
+            )
+
+
+def _assert_auto_fix_target(exe: str, user: str, project: str, composition: str) -> None:
+    checks = (
+        (["--user", user, "--list"], project, "an existing online project"),
+        (["--user", user, "--project", project, "--list"], composition, "an existing composition"),
+    )
+    for args, name, context in checks:
+        result = _invoke_phoenix(exe, args, timeout=30)
+        pattern = re.compile(r"^\s*\d+:\s*" + re.escape(name) + r"(?:\s+\(online\))?(?:\s+-\s+.*)?\s*$")
+        if result["exit_code"] != 0 or not any(pattern.match(line) for line in result["lines"]):
+            raise ValueError(f"Auto-fix needs {context}. Could not verify {name!r} in --list.")
+
+
 def act_run_cli(p: dict[str, Any]) -> dict[str, Any]:
     exe = _resolve_phoenix_exe(p.get("phoenix_path", ""), p.get("phoenix_version", ""), p.get("preferred_app", "phoenix"))
     full_args = [str(a) for a in p["arguments"]]
@@ -349,7 +375,11 @@ def act_run_cli(p: dict[str, Any]) -> dict[str, Any]:
         if vt != (0, 0) and vt < (2026, 0):
             full_args = [a for a in full_args if a != "--render-all-frames"]
             warnings.append(f"--render-all-frames requires Phoenix/Nucoda 2026.x+; omitted on {os.path.basename(os.path.dirname(exe))}.")
-    lock_check = _assert_unlocked(exe, int(p.get("lock_timeout", 30))) if p.get("require_unlocked", True) else None
+    require_unlocked = p.get("require_unlocked", True) or bool({"--auto-fix", "--export-batch"}.intersection(full_args))
+    lock_check = _assert_unlocked(exe, int(p.get("lock_timeout", 30))) if require_unlocked else None
+    _assert_phoenix_cli_features(exe, full_args)
+    if p.get("auto_fix_target"):
+        _assert_auto_fix_target(exe, *p["auto_fix_target"])
     run = _invoke_phoenix(exe, full_args, timeout=int(p.get("timeout", 180)), ofx_plugin_path=p.get("ofx_plugin_path", ""))
     res: dict[str, Any] = {
         "ok": run["exit_code"] == 0,
@@ -389,6 +419,7 @@ def act_create_from_media(p: dict[str, Any]) -> dict[str, Any]:
 def act_run_batch(p: dict[str, Any]) -> dict[str, Any]:
     exe = _resolve_phoenix_exe(p.get("phoenix_path", ""), p.get("phoenix_version", ""), p.get("preferred_app", "phoenix"))
     _assert_unlocked(exe, 30)
+    _assert_phoenix_cli_features(exe, [p["flag"]])
     tmp = os.path.join(tempfile.gettempdir(), f"phx_batch_{uuid.uuid4().hex}.txt")
     try:
         Path(tmp).write_text(p["content"], encoding="utf-8")

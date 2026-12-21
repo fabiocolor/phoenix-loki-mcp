@@ -2,6 +2,16 @@
   "note": "Behaviour observed by this project on real installations, newest first. Filmworkz's own release notes: https://www.filmworkz.com (Support > Release notes).",
   "entries": [
     {
+      "product": "Phoenix",
+      "version": "2026.4.007",
+      "date": "2026-12-21",
+      "changes": [
+        "Phoenix Finish --export-batch runs several exports in one process for one project. Use phoenix.batch with mode='export'.",
+        "Phoenix Finish --auto-fix reports measurements and recommended effects. Use phoenix.auto_fix with source=True to ignore existing effects or apply=True to add the recommendations to the clip stacks.",
+        "GPU and VRAM diagnostic lines are filtered out of CLI results."
+      ]
+    },
+    {
       "product": "phoenix-loki-mcp",
       "version": "0.5.0",
       "date": "2026-12-20",

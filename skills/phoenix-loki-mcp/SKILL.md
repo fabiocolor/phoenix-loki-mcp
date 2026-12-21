@@ -20,6 +20,11 @@ reference the agent reads from the server. Its own instructions explain the orde
 6. `get_whats_new` for Phoenix and Loki behaviour newer than your training; `get_docs("SAFETY.md")` for
    what is refused.
 
+For Phoenix Finish 2026.4 and later, see the `Phoenix Finish 2026.4 export batches and auto-fix`
+recipe in `get_docs`. Use `phoenix.batch(..., mode="export", project=...)` for a single-process
+export batch and `phoenix.auto_fix(project, composition)` for read-only defect measurement.
+`apply=True` writes clip effects. Preview it with `dry_run=True` and get approval before applying.
+
 Rules that matter in practice:
 
 - Never work around the Phoenix GUI lock; someone is using the project.
