@@ -69,7 +69,8 @@ presets, watchfolders, jobs, audit and repair, node settings and raw commands.
 
 Use `run_script` with `phoenix.batch(commands, mode="export", project="Film")` to run
 multiple exports in one process. Each line starts with `--composition` and includes
-`--export PATH`. Use `phoenix.auto_fix("Film", "Reel 1")` to measure defects and report
+`--export PATH`. The library adds `--export-mode single` when the line omits an export
+mode. For numbered DPX, use a path ending in `$f.dpx` with `--frame-padding 7`. Use `phoenix.auto_fix("Film", "Reel 1")` to measure defects and report
 recommended DVOs, or explicitly set `apply=True` to add the effects to the clips.
 Both methods accept `dry_run=True` and check the selected executable's live help before
 execution. See [examples and CLI calls](src/phoenix_loki_mcp/docs/SKILLS.md#phoenix-finish-20264-export-batches-and-auto-fix).

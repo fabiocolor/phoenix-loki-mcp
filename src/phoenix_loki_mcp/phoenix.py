@@ -1850,12 +1850,14 @@ class PhoenixClient:
             commands = [line for cmd in commands if (line := cmd.strip()) and not line.startswith("#")]
             if not commands:
                 raise ValueError("At least one export command is required")
-            for cmd in commands:
+            for index, cmd in enumerate(commands):
                 tokens = re.findall(r'(?:"[^"]*"|[^"\s])+', cmd)
                 if (len(tokens) < 4 or tokens[0] != "--composition" or "--export" not in tokens[2:-1]):
                     raise ValueError("Each export line must start with --composition and include --export PATH")
                 if {"--batch-file", "--ops-file", "--project", "-p"}.intersection(tokens):
                     raise ValueError("Export lines cannot change project or run nested batches")
+                if "--export-mode" not in tokens:
+                    commands[index] = cmd + " --export-mode single"
         if mode == "ops" and (not project or not composition):
             raise ValueError("project and composition are required when mode='ops'")
         for cmd in commands:

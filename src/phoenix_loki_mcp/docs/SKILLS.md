@@ -241,14 +241,18 @@ launching Phoenix or checking its version.
 
 ```python
 result = phoenix.batch(
-    ['--composition "Reel 1" --export "D:\\Out\\R1\\frame%07d.dpx" --export-format rgb10_log',
-     '--composition "Reel 2" --export "D:\\Out\\R2\\frame%07d.dpx" --export-format rgb10_log'],
+    ['--composition "Reel 1" --export "D:\\Out\\R1\\$f.dpx" --frame-padding 7 --export-format rgb10_log',
+     '--composition "Reel 2" --export "D:\\Out\\R2\\$f.dpx" --frame-padding 7 --export-format rgb10_log'],
     mode="export", project="Film", dry_run=True,
 )
 ```
 
 Set `dry_run=False` to export. Each command starts with `--composition` and includes
-`--export PATH`. Blank entries and comment lines starting with `#` are ignored. Use
+`--export PATH`. The library adds `--export-mode single` if the line omits an export mode
+and keeps any explicit mode. Dry-run shows the resulting file. For numbered DPX sequences,
+use a filename template such as `$f.dpx` with `--frame-padding 7`. Phoenix Finish 2026.4.007
+can use a printf-style DPX export name literally, including the `%07d` in the output folder
+and frame names. Blank entries and comment lines starting with `#` are ignored. Use
 separate output paths and check the exported files afterwards. Export mode passes native
 options straight through and does not use the individual DPX export helper's collision
 check or verification. `mode="batch"` and `mode="ops"` keep their existing behavior.
@@ -265,7 +269,8 @@ The `autofix` array preserves each report line's payload as `message` and extrac
 `key=value` fields into `fields`, converting numeric values when possible. Free-form lines
 still appear in the array. GPU and VRAM diagnostics are removed before results are parsed.
 
-Use `apply=True, dry_run=True` to preview the write. Once approved in the client, use
+Use `apply=True, dry_run=True` to preview the write. Before applying, keep a verified project
+copy or backup. This command does not make a backup. Once approved in the client, use
 `apply=True` without dry-run to add Phoenix's recommended DVO effects to the clips.
 The wrapper checks that the project and composition exist and refuses to run while the GUI
 lock is active. To undo, remove the effects that auto-fix added from the clip stacks.
@@ -273,6 +278,6 @@ lock is active. To undo, remove the effects that auto-fix added from the clip st
 The companion CLI accepts the same options as JSON:
 
 ```sh
-phoenix-loki-cli call phoenix_batch --args '{"project":"Film","mode":"export","commands":["--composition \"Reel 1\" --export \"D:\\Out\\R1\\frame%07d.dpx\""],"dry_run":true}'
+phoenix-loki-cli call phoenix_batch --args '{"project":"Film","mode":"export","commands":["--composition \"Reel 1\" --export \"D:\\Out\\R1\\$f.dpx\" --frame-padding 7"],"dry_run":true}'
 phoenix-loki-cli call phoenix_auto_fix --args '{"project":"Film","composition":"Reel 1","source":true,"record_in":1001,"length":96}'
 ```

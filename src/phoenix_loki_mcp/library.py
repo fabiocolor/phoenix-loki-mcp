@@ -185,6 +185,8 @@ class Phoenix:
         Each command is one line of Phoenix options, e.g. '--project "P" --composition "C" --conform'.
         mode="export" uses --export-batch (Phoenix Finish 2026.4+). Supply project and one
         '--composition "C" --export "PATH"' line per export, with optional export flags.
+        The library adds --export-mode single if the line omits --export-mode. For numbered
+        DPX sequences, use a path ending in $f.dpx with --frame-padding.
         """
         return self._call("phoenix_batch", commands=commands, mode=mode, project=project,
                           composition=composition, dry_run=dry_run, timeout=timeout, user=user,

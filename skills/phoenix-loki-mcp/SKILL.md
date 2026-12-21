@@ -23,7 +23,8 @@ reference the agent reads from the server. Its own instructions explain the orde
 For Phoenix Finish 2026.4 and later, see the `Phoenix Finish 2026.4 export batches and auto-fix`
 recipe in `get_docs`. Use `phoenix.batch(..., mode="export", project=...)` for a single-process
 export batch and `phoenix.auto_fix(project, composition)` for read-only defect measurement.
-`apply=True` writes clip effects. Preview it with `dry_run=True` and get approval before applying.
+Export batches default to `--export-mode single`. Use `$f.dpx` with `--frame-padding 7` for numbered DPX.
+`apply=True` writes clip effects. Preview it with `dry_run=True` and keep a project copy or backup before applying.
 
 Rules that matter in practice:
 

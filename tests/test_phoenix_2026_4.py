@@ -1,6 +1,8 @@
 """Phoenix-free tests. The help excerpt is captured; auto-fix measurements are synthetic."""
 
+import base64
 from pathlib import Path
+import re
 import tempfile
 import unittest
 from unittest.mock import Mock, patch
@@ -130,7 +132,7 @@ class TestPhoenixSurface(unittest.TestCase):
                                     "--auto-fix", "source", "--record-in", "0", "--length", "24"])
             self.assertIn("apply", phoenix.auto_fix("Film", "Reel 1", apply=True, dry_run=True)["arguments"])
             result = phoenix.batch(["", " # comment", EXPORT_LINE], mode="export", project="Film", dry_run=True)
-            self.assertEqual(result["batch_content"], EXPORT_LINE + "\n")
+            self.assertEqual(result["batch_content"], EXPORT_LINE + " --export-mode single\n")
             self.assertEqual(result["command_count"], 1)
             self.assertEqual(result["prefix_arguments"], ["--project", "Film"])
         with self.assertRaisesRegex(ValueError, "start with --composition"):
@@ -138,6 +140,28 @@ class TestPhoenixSurface(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "booleans"):
             self.client.auto_fix("Film", "Reel 1", apply="false")
         self.client.transport.use_python.assert_not_called()
+
+    def test_export_defaults_each_line_and_preserves_explicit_modes(self):
+        path = r'--composition "Other --export-mode" --export "D:\Folder With Spaces\$f.dpx" --frame-padding 7'
+        multi = EXPORT_LINE + " --export-mode multi --multi-mode visible-src"
+        single = EXPORT_LINE + " --export-mode single"
+        commands = [path, multi, single]
+        expected = "\n".join([path + " --export-mode single", multi, single]) + "\n"
+
+        preview = self.client.run_batch(commands, project="Film", mode="export")
+        self.assertEqual(preview["batch_content"], expected)
+        self.assertEqual(commands, [path, multi, single])
+
+        self.client.transport.run_win_py.return_value = {"ok": True, "lines": []}
+        self.client.run_batch(commands, project="Film", mode="export", dry_run=False)
+        self.assertEqual(self.client.transport.run_win_py.call_args.args[1]["content"], expected)
+
+        self.client.transport.use_python.return_value = False
+        self.client.transport.run_powershell_json.return_value = {"ok": True, "lines": []}
+        self.client.run_batch(commands, project="Film", mode="export", dry_run=False)
+        script = self.client.transport.run_powershell_json.call_args.args[0]
+        encoded = re.search(r"FromBase64String\('([^']+)'\)", script).group(1)
+        self.assertEqual(base64.b64decode(encoded).decode("utf-8"), expected)
 
     def test_diagnostics_filtered_before_tail_for_both_transports(self):
         for use_python in (True, False):
