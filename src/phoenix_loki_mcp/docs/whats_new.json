@@ -1,0 +1,75 @@
+{
+  "note": "Behaviour observed by this project on real installations, newest first. Filmworkz's own release notes: https://www.filmworkz.com (Support > Release notes).",
+  "entries": [
+    {
+      "product": "phoenix-loki-mcp",
+      "version": "0.5.0",
+      "date": "2026-12-20",
+      "changes": [
+        "Redesigned on the model of Blackmagic's built-in DaVinci Resolve MCP: a small set of tools plus a script library.",
+        "run_script / run_script_unsafe run Python with `phoenix` and `loki` objects; get_api / search_api / get_docs give the version-matched reference and recipes.",
+        "get_image / get_thumbnails show DPX frames; describe_project / describe_effects read Phoenix projects and compositions without opening them.",
+        "Supported range: Phoenix Finish and Nucoda 2025.4 to the latest release; tested live on Nucoda 2025.4.004 and Loki 2026.1.006.",
+        "The notes folder comes from the app's own prefs (notesRootDir), so read/write/delete_preset find notes wherever a facility keeps them.",
+        "inject_effect / create_note read each effect's version and GUI name from the installed app when not given.",
+        "Splice and create_from_media accept a folder or a %07d / #### pattern and pass Phoenix the first frame file.",
+        "Tools refuse unknown or missing arguments instead of running with defaults.",
+        "get_status lists each Filmworkz licence on the machine with product, version and expiry, and flags expired ones (keys are never shown).",
+        "Scripts can call mcp_tool() for tools that take a `name` argument (the preset tools).",
+        "create_from_media sizes the project from the first DPX frame when width/height are not given.",
+        "get_status shows where each app keeps projects, notes and media cache and warns when a folder is unreachable.",
+        "Live-tested on Phoenix 2026.3.001 as well as Nucoda 2025.4.004: both ends of the supported range."
+      ]
+    },
+    {
+      "product": "Phoenix",
+      "version": "2026.3.001",
+      "date": "2026-10-08",
+      "changes": [
+        "Its command-line help (--help, --help-import) is the reference for get_api api=\"phoenix_cli\".",
+        "--render-all-frames (render every frame, not only those missing from the cache) exists from 2026.x; this server drops it on 2025.x.",
+        "Phoenix Restoration & Color 2026.x accepts only Phoenix-tier licences; without one it stops with 'License Failure'.",
+        "--interactive-mode still crashes without an interactive console (ThreadWin32.cpp:91); never use it headless.",
+        "A project made with --format-spec larger than the source shows the source unscaled in the bottom-left corner of the frame.",
+        "'Unable to open any project' / 'Cannot open or create content folder' means the projectRootDir in the user's general.prefs is unreachable.",
+        "Filmworkz subscription licences are not renewed in place: opening the Filmworkz License Manager usually rewrites the .lic files with the new expiry; otherwise revoke and re-activate the key."
+      ]
+    },
+    {
+      "product": "Nucoda",
+      "version": "2025.4.004",
+      "date": "2025-12-23",
+      "changes": [
+        "Runs headless with the same command line as Phoenix (preferred_app \"nucoda\").",
+        "Creating a project fails with 'Cannot open or create image media cache store' when the AllUsers media cache preference points to a missing drive.",
+        "--splice needs the first frame file of a sequence (it then reports 'Found range'); a %07d pattern or --range gives 'No files found matching'.",
+        "DVO Dry Clean is DvoDust2 version 3 0; an effect injected with the wrong version is dropped when the composition loads.",
+        "When it re-saves a composition it writes effects as references (type, name, version, path) without the Effect parameter block.",
+        "Notes, projects and media cache locations are set per installation in root\\Users\\AllUsers\\general.prefs (notesRootDir, projectsRootDir, cacheRootDir)."
+      ]
+    },
+    {
+      "product": "Loki",
+      "version": "2026.1.006",
+      "date": "2026-12-19",
+      "changes": [
+        "Full WebSocket API on port 9092: 57 commands, 32 tested and available here (see get_api api=\"loki_commands\").",
+        "Watchfolder create/update/enable/disable/delete through the API take effect without restarting Loki.",
+        "RenderPreset accepts inPosition/outPosition as inclusive source timecodes (frame numbers are refused).",
+        "Jobs submitted within milliseconds of each other can stall in progress forever; space submissions about 2 s apart.",
+        "ChangeJobPosition answers 'not implemented'; reorder with ChangeJobPriority.",
+        "GetPathContents shows a sequence as one range and hides gaps inside it.",
+        "Writing an output frame that already exists creates a '(0)'-prefixed duplicate instead of overwriting."
+      ]
+    },
+    {
+      "product": "Phoenix",
+      "version": "2026.1",
+      "date": null,
+      "changes": [
+        "--capture-list crashes Phoenix FW2026.1 (blocked by this MCP).",
+        "--testlock can leave child processes behind; this MCP cleans the exact PIDs it started."
+      ]
+    }
+  ]
+}

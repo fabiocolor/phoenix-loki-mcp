@@ -1,0 +1,28 @@
+[build-system]
+requires = ["setuptools>=68"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "phoenix-loki-mcp"
+version = "0.5.0"
+description = "Lightweight, automation-first MCP server and CLI for Filmworkz Phoenix Finish / Nucoda and Filmworkz Loki."
+readme = "README.md"
+requires-python = ">=3.11"
+license = {text = "MIT"}
+authors = [{name = "Fabiocolor"}]
+keywords = ["mcp", "film-restoration", "phoenix", "nucoda", "loki", "dvo"]
+dependencies = []
+
+[project.urls]
+Homepage = "https://github.com/fabiocolor/phoenix-loki-mcp"
+Issues = "https://github.com/fabiocolor/phoenix-loki-mcp/issues"
+
+[project.scripts]
+phoenix-loki-mcp = "phoenix_loki_mcp.mcp_server:main"
+phoenix-loki-cli = "phoenix_loki_mcp.cli:main"
+
+[tool.setuptools.packages.find]
+where = ["src"]
+
+[tool.setuptools.package-data]
+phoenix_loki_mcp = ["docs/*.md", "docs/*.json"]
