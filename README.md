@@ -150,7 +150,7 @@ phoenix-loki-cli call get_thumbnails --args '{"folder":"D:\\OUT\\R1"}' --image-o
 PYTHONPATH=src python3 -m unittest discover -s tests -v
 ```
 
-The suite covers the MCP framing, a live stdio subprocess round trip, a stateful mock Loki WebSocket server, `.comp` effect injection, read-only SQLite inspection, DPX verification, redaction and the safety guards. `scripts/install_skill.py` copies the agent skill in `skills/` into local agent profiles (`--root` adds another skills folder).
+The suite covers the MCP framing, a live stdio subprocess round trip, a stateful mock Loki WebSocket server, `.comp` effect injection, read-only SQLite inspection, DPX verification, redaction and the safety guards. `scripts/install_skill.py` copies the agent skill in `skills/` into local agent profiles (`--root` adds another skills folder). `scripts/build_skill_bundle.py DEST` builds a self-contained copy of the skill with the server inside it, for machines where nothing should be installed.
 
 ## Licence
 

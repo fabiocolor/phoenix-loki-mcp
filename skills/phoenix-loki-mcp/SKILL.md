@@ -26,3 +26,7 @@ Rules that matter in practice:
 - After every Loki batch, audit the output (`loki.audit`); Loki's own listing hides missing frames.
 - Loki sources use `name_[first-last].ext`; outputs are full file patterns (`D:\OUT\SHOT_.dpx`).
 - Keep "rendered", "structurally valid" and "visually approved" as separate claims when reporting.
+
+If the `phoenix_loki` tools are not connected, the same tools run from a shell: `phoenix-loki-cli list-tools`
+and `phoenix-loki-cli call <tool> --args '{...}'`. When this skill folder has a `server/` folder, run
+`python <this folder>/server/run_cli.py` in place of `phoenix-loki-cli`.
