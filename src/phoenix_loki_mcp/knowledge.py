@@ -34,6 +34,9 @@ PHOENIX_NOTES = """
 # - Use phoenix.cli([...]) for one command or phoenix.batch([...]) for several in one startup.
 # - Every command first checks the GUI lock (--testlock); commands refuse to run while the GUI holds it.
 # - Blocked: --capture-list on FW2026.1 (crashes). Avoid --interactive-mode headless (crashes).
+# - Phoenix Finish 2026.4+: use phoenix.batch(..., mode="export", project=...) for --export-batch
+#   and phoenix.auto_fix(...) for --auto-fix. The selected executable must advertise the option.
+# - Auto-fix measures by default. apply=True writes clip effects; source=True measures before effects.
 # - The library adds --user for you; quote PATH arguments that contain spaces only inside batch lines.
 """
 
@@ -96,7 +99,12 @@ def phoenix_cli_help(dispatcher: Any, target: str | None, *, topic: str = "main"
     spec = dispatcher.registry.resolve(target)
     cache = CACHE_DIR / f"phoenix-help-{re.sub(r'[^A-Za-z0-9_.-]', '_', spec.name)}-{topic}.json"
     if cache.is_file() and not refresh and time.time() - cache.stat().st_mtime < 86400:
-        return json.loads(cache.read_text("utf-8"))
+        from .phoenix import _GPU_DIAGNOSTIC, _strip_ansi
+        cached = json.loads(cache.read_text("utf-8"))
+        cached["text"] = "\n".join(
+            line for line in cached["text"].splitlines() if not _GPU_DIAGNOSTIC.match(_strip_ansi(line))
+        )
+        return cached
     raw = dispatcher.phoenix_cli(target, [flag], timeout=90, require_unlocked=False, include_user_flag=False)
     lines = [ln.rstrip() for ln in raw.get("lines", [])]
     # Drop the start-up banner lines that repeat before the usage text.

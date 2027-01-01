@@ -1,0 +1,16 @@
+Usage: Phoenix Finish [OPTION]...
+
+Options:
+    --export PATH                            export rendered composition. See below for PATH.
+    --export-batch <file>                    with --project: run several exports in this process. Each non-blank, non-#
+                                             line is an export command from --composition onwards.
+    --auto-fix [apply][source]               measure the composition and report the DVOs its defects call for.
+                                                  apply         = add the recommended DVOs to the clips' effect stacks
+                                                                  (they are ordinary effects - remove them to undo)
+                                                  source        = measure the source, ignoring effects already applied
+                                             Reports every measurement and every derived parameter as [AUTOFIX] lines.
+                                             Honours --record-in and --length to measure a range.
+    --batch-file <file>                      Run in batch mode.  <file> should contain a sequence of commands to be applied.
+[GPUCAPS] cuda: driver supports CUDA 13.3, 1 device(s); built against CUDA 12.x (needs driver >= R560, sm_50+)
+[GUSDIAG_MEM] why=start up=0s sys_commit=24411 limit=128676 peak=24835 MB phys_free=46014 of 63140 MB phoenix_private=129 ws=30 MB pool committed=0 used=0 budget=0 MB fallback=0/0 MB pinned_MB={} pinned_total=0 host_by_o
+[GUSDIAG+] 0036)=0.31GB,parsecd.exe(15496)=0.30GB,RadeonSoftware.exe(30404)=0.26GB,explorer.exe(17432)=0.21GB,copilotapp.exe(34848)=0.20GB,dwm.exe(2696)=0.19GB}

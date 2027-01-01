@@ -13,6 +13,11 @@ time, collections, itertools, functools, statistics and a few more), and it refu
 against accidents; it is not a wall against hostile code. Use `run_script_unsafe` only when the task needs
 files, the network or other programs, for example to copy files or run ffmpeg.
 
+Auto-fix measures by default. `apply=True` adds ordinary DVO effects to the existing project's
+clip stacks under the GUI lock check. Preview with `dry_run=True`. Keep a project copy or
+backup before applying because Phoenix writes directly to the project and the wrapper
+does not create a backup. Remove the added effects to undo auto-fix.
+
 ## Always refused
 
 | What | Why |
