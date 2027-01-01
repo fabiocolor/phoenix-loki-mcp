@@ -2,6 +2,18 @@
   "note": "Behaviour observed by this project on real installations, newest first. Filmworkz's own release notes: https://www.filmworkz.com (Support > Release notes).",
   "entries": [
     {
+      "product": "phoenix-loki-mcp",
+      "version": "0.6.0",
+      "date": "2027-01-01",
+      "changes": [
+        "Supports Phoenix Finish 2026.4: phoenix.batch(..., mode='export', project=...) runs several exports in one process, and phoenix.auto_fix measures defects and reports the recommended effects.",
+        "Export batches add --export-mode single to each line that names no export mode.",
+        "phoenix.auto_fix writes nothing unless apply=True. Before running, both check the installed executable's own help, so an older Phoenix is refused with a clear message. dry_run=True shows the plan only.",
+        "Numbered DPX exports: use a path ending in $f.dpx with --frame-padding 7.",
+        "GPU and VRAM diagnostic lines no longer appear in command results."
+      ]
+    },
+    {
       "product": "Phoenix",
       "version": "2026.4.007",
       "date": "2026-12-21",

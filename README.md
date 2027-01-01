@@ -1,6 +1,6 @@
 # phoenix-loki-mcp
 
-[![Version](https://img.shields.io/badge/version-0.5.0-blue?style=flat-square)](https://github.com/fabiocolor/phoenix-loki-mcp/releases)
+[![Version](https://img.shields.io/badge/version-0.6.0-blue?style=flat-square)](https://github.com/fabiocolor/phoenix-loki-mcp/releases)
 [![Licence](https://img.shields.io/badge/licence-MIT-green?style=flat-square)](LICENSE)
 [![Python](https://img.shields.io/badge/python-3.11%2B-lightgrey?style=flat-square)](#requirements)
 
